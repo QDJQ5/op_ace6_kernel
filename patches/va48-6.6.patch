@@ -73,16 +73,15 @@
 
 --- a/arch/arm64/mm/mmu.c
 +++ b/arch/arm64/mm/mmu.c
-@@ -565,7 +565,7 @@
+@@ -565,7 +565,6 @@
  
  static void __init map_mem(pgd_t *pgdp)
  {
 -	static const u64 direct_map_end = _PAGE_END(VA_BITS_MIN);
-+	static const u64 direct_map_end = _PAGE_END(KERNEL_VA_BITS);
  	phys_addr_t kernel_start = __pa_symbol(_stext);
  	phys_addr_t kernel_end = __pa_symbol(__init_begin);
  	phys_addr_t start, end;
-@@ -580,7 +580,13 @@
+@@ -580,7 +579,13 @@
  	 * the vmalloc region. Check whether this is true for the PGD level, in
  	 * which case it is guaranteed to be true for all other levels as well.
  	 */
@@ -97,7 +96,7 @@
  
  	early_kfence_pool = arm64_kfence_alloc_pool();
  
-@@ -1278,7 +1284,7 @@
+@@ -1278,7 +1283,7 @@
  struct range arch_get_mappable_range(void)
  {
  	struct range mhp_range;
