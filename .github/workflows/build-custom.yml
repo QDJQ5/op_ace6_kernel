@@ -187,7 +187,9 @@ jobs:
           sed -i "s/^CONFIG_ARM64_VA_BITS_39=y/CONFIG_ARM64_VA_BITS_48=y/" $cfg
           grep -q "^CONFIG_ARM64_VA_BITS_48=y" $cfg || echo "CONFIG_ARM64_VA_BITS_48=y" >> $cfg
           sed -i "s/^# CONFIG_FHANDLE is not set/CONFIG_FHANDLE=y/" $cfg
+          grep -q "^CONFIG_FHANDLE=y" $cfg || echo "CONFIG_FHANDLE=y" >> $cfg
           sed -i "s/^# CONFIG_CHECKPOINT_RESTORE is not set/CONFIG_CHECKPOINT_RESTORE=y/" $cfg
+          grep -q "^CONFIG_CHECKPOINT_RESTORE=y" $cfg || echo "CONFIG_CHECKPOINT_RESTORE=y" >> $cfg
           echo "=== VA_BITS after ==="; grep -nE "VA_BITS|FHANDLE|CHECKPOINT" $cfg || true
           make -j$(nproc --all) LLVM=1 ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CC="ccache clang" RUSTC=../../prebuilts/rust/linux-x86/1.73.0b/bin/rustc PAHOLE=../../prebuilts/kernel-build-tools/linux-x86/bin/pahole LD=ld.lld HOSTLD=ld.lld O=out KCFLAGS+=-O2 -Wno-error=unused-function  gki_defconfig all
 
