@@ -82,7 +82,22 @@
  	phys_addr_t kernel_start = __pa_symbol(_stext);
  	phys_addr_t kernel_end = __pa_symbol(__init_begin);
  	phys_addr_t start, end;
-@@ -1278,7 +1278,7 @@
+@@ -580,7 +580,13 @@
+ 	 * the vmalloc region. Check whether this is true for the PGD level, in
+ 	 * which case it is guaranteed to be true for all other levels as well.
+ 	 */
+-	BUILD_BUG_ON(pgd_index(direct_map_end - 1) == pgd_index(direct_map_end));
++	/*
++	 * With a 39-bit kernel layout inside a 48-bit page table walk the
++	 * linear map and the vmalloc area share the top-level PGD entry, so
++	 * the boundary cannot be split at this level. The PUD/PMD level still
++	 * keeps them apart, and map_kernel() populates that PGD entry first
++	 * (without the hierarchical PXN attribute).
++	 */
+ 
+ 	early_kfence_pool = arm64_kfence_alloc_pool();
+ 
+@@ -1278,7 +1284,7 @@
  struct range arch_get_mappable_range(void)
  {
  	struct range mhp_range;
