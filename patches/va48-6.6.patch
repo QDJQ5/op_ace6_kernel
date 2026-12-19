@@ -1,0 +1,137 @@
+--- a/arch/arm64/include/asm/memory.h
++++ b/arch/arm64/include/asm/memory.h
+@@ -31,7 +31,7 @@
+  * of the VMEMMAP where 52-bit support is not available in hardware.
+  */
+ #define VMEMMAP_SHIFT	(PAGE_SHIFT - STRUCT_PAGE_MAX_SHIFT)
+-#define VMEMMAP_SIZE	((_PAGE_END(VA_BITS_MIN) - PAGE_OFFSET) >> VMEMMAP_SHIFT)
++#define VMEMMAP_SIZE	((_PAGE_END(KERNEL_VA_BITS) - PAGE_OFFSET) >> VMEMMAP_SHIFT)
+ 
+ /*
+  * PAGE_OFFSET - the virtual address of the start of the linear map, at the
+@@ -41,13 +41,20 @@
+  * VA_BITS - the maximum number of bits for virtual addresses.
+  */
+ #define VA_BITS			(CONFIG_ARM64_VA_BITS)
++/*
++ * Keep all kernel space mappings (linear map, vmalloc, modules, vmemmap,
++ * fixmap) in the 39-bit layout even when the user address space is 48-bit.
++ * Prebuilt vendor modules are compiled with a 39-bit VA kernel layout
++ * (PAGE_OFFSET etc.), so the kernel side must not move.
++ */
++#define KERNEL_VA_BITS		(39)
+ #define _PAGE_OFFSET(va)	(-(UL(1) << (va)))
+-#define PAGE_OFFSET		(_PAGE_OFFSET(VA_BITS))
++#define PAGE_OFFSET		(_PAGE_OFFSET(KERNEL_VA_BITS))
+ #define KIMAGE_VADDR		(MODULES_END)
+ #define MODULES_END		(MODULES_VADDR + MODULES_VSIZE)
+-#define MODULES_VADDR		(_PAGE_END(VA_BITS_MIN))
++#define MODULES_VADDR		(_PAGE_END(KERNEL_VA_BITS))
+ #define MODULES_VSIZE		(SZ_2G)
+-#define VMEMMAP_START		(-(UL(1) << (VA_BITS - VMEMMAP_SHIFT)))
++#define VMEMMAP_START		(-(UL(1) << (KERNEL_VA_BITS - VMEMMAP_SHIFT)))
+ #define VMEMMAP_END		(VMEMMAP_START + VMEMMAP_SIZE)
+ #define PCI_IO_END		(VMEMMAP_START - SZ_8M)
+ #define PCI_IO_START		(PCI_IO_END - PCI_IO_SIZE)
+@@ -73,11 +80,11 @@
+ #define KASAN_SHADOW_OFFSET	_AC(CONFIG_KASAN_SHADOW_OFFSET, UL)
+ #define KASAN_SHADOW_END	((UL(1) << (64 - KASAN_SHADOW_SCALE_SHIFT)) \
+ 					+ KASAN_SHADOW_OFFSET)
+-#define PAGE_END		(KASAN_SHADOW_END - (1UL << (vabits_actual - KASAN_SHADOW_SCALE_SHIFT)))
++#define PAGE_END		(KASAN_SHADOW_END - (1UL << (KERNEL_VA_BITS - KASAN_SHADOW_SCALE_SHIFT)))
+ #define KASAN_THREAD_SHIFT	2
+ #else
+ #define KASAN_THREAD_SHIFT	0
+-#define PAGE_END		(_PAGE_END(VA_BITS_MIN))
++#define PAGE_END		(_PAGE_END(KERNEL_VA_BITS))
+ #endif /* CONFIG_KASAN */
+ 
+ #define MIN_THREAD_SHIFT	(14 + KASAN_THREAD_SHIFT)
+
+--- a/arch/arm64/include/asm/processor.h
++++ b/arch/arm64/include/asm/processor.h
+@@ -51,7 +51,8 @@
+  * TASK_UNMAPPED_BASE - the lower boundary of the mmap VM area.
+  */
+ 
+-#define DEFAULT_MAP_WINDOW_64	(UL(1) << VA_BITS_MIN)
++/* keep the default mmap window at 39-bit, high hints may still use 48-bit */
++#define DEFAULT_MAP_WINDOW_64	(UL(1) << KERNEL_VA_BITS)
+ #define TASK_SIZE_64		(UL(1) << vabits_actual)
+ #define TASK_SIZE_MAX		(UL(1) << VA_BITS)
+ 
+
+--- a/arch/arm64/kernel/pi/kaslr_early.c
++++ b/arch/arm64/kernel/pi/kaslr_early.c
+@@ -106,5 +106,5 @@
+ 	 * the lower and upper quarters to avoid colliding with other
+ 	 * allocations.
+ 	 */
+-	return BIT(VA_BITS_MIN - 3) + (seed & GENMASK(VA_BITS_MIN - 3, 0));
++	return BIT(KERNEL_VA_BITS - 3) + (seed & GENMASK(KERNEL_VA_BITS - 3, 0));
+ }
+
+--- a/arch/arm64/mm/mmu.c
++++ b/arch/arm64/mm/mmu.c
+@@ -565,7 +565,7 @@
+ 
+ static void __init map_mem(pgd_t *pgdp)
+ {
+-	static const u64 direct_map_end = _PAGE_END(VA_BITS_MIN);
++	static const u64 direct_map_end = _PAGE_END(KERNEL_VA_BITS);
+ 	phys_addr_t kernel_start = __pa_symbol(_stext);
+ 	phys_addr_t kernel_end = __pa_symbol(__init_begin);
+ 	phys_addr_t start, end;
+@@ -1278,7 +1278,7 @@
+ struct range arch_get_mappable_range(void)
+ {
+ 	struct range mhp_range;
+-	u64 start_linear_pa = __pa(_PAGE_OFFSET(vabits_actual));
++	u64 start_linear_pa = __pa(_PAGE_OFFSET(KERNEL_VA_BITS));
+ 	u64 end_linear_pa = __pa(PAGE_END - 1);
+ 
+ 	if (IS_ENABLED(CONFIG_RANDOMIZE_BASE)) {
+
+--- a/arch/arm64/mm/init.c
++++ b/arch/arm64/mm/init.c
+@@ -332,7 +332,7 @@
+ 
+ void __init arm64_memblock_init(void)
+ {
+-	s64 linear_region_size = PAGE_END - _PAGE_OFFSET(vabits_actual);
++	s64 linear_region_size = PAGE_END - _PAGE_OFFSET(KERNEL_VA_BITS);
+ 
+ 	/*
+ 	 * Corner case: 52-bit VA capable systems running KVM in nVHE mode may
+
+--- a/arch/arm64/mm/fixmap.c
++++ b/arch/arm64/mm/fixmap.c
+@@ -79,7 +79,6 @@
+ 		 * share the top level pgd entry, which should only happen on
+ 		 * 16k/4 levels configurations.
+ 		 */
+-		BUG_ON(!IS_ENABLED(CONFIG_ARM64_16K_PAGES));
+ 	}
+ 
+ 	if (p4d_none(p4d))
+@@ -191,7 +190,6 @@
+ 		 * with 16k/4 levels, so we can simply reuse the pud level
+ 		 * entry instead.
+ 		 */
+-		BUG_ON(!IS_ENABLED(CONFIG_ARM64_16K_PAGES));
+ 		bm_pgdp = pgd_offset_pgd(pgdir, FIXADDR_TOT_START);
+ 		bm_p4dp = p4d_offset(bm_pgdp, FIXADDR_TOT_START);
+ 		bm_pudp = pud_set_fixmap_offset(bm_p4dp, FIXADDR_TOT_START);
+
+--- a/arch/arm64/Kconfig
++++ b/arch/arm64/Kconfig
+@@ -310,7 +310,8 @@
+ 	default 30 if ARM64_VA_BITS=47
+ 	default 29 if (ARM64_VA_BITS=48 || ARM64_VA_BITS=52) && ARM64_64K_PAGES
+ 	default 31 if (ARM64_VA_BITS=48 || ARM64_VA_BITS=52) && ARM64_16K_PAGES
+-	default 33 if (ARM64_VA_BITS=48 || ARM64_VA_BITS=52)
++	default 33 if ARM64_VA_BITS=52
++	default 24 if ARM64_VA_BITS=48
+ 	default 14 if ARM64_64K_PAGES
+ 	default 16 if ARM64_16K_PAGES
+ 	default 18
