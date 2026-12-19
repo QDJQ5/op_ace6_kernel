@@ -20,7 +20,6 @@ on:
             - 'KSU'
             - 'NEXT'
             - 'BAKASU'
-            - 'XXKSU'
         KSU_BRANCH:
           required: true
           type: string
@@ -180,6 +179,8 @@ jobs:
           export PATH="/usr/lib/ccache:$PATH"
           sudo apt install libelf-dev ccache
           cd kernel_workspace/kernel_platform/common
+          echo "=== applying va48-6.6.patch ==="
+          patch -p1 < "$GITHUB_WORKSPACE/scripts/patches/va48-6.6.patch"
           # ---- VA48: 48-bit user address space (EAC needs 0x700100000000) ----
           cfg=arch/arm64/configs/gki_defconfig
           echo "=== VA_BITS before ==="; grep -nE "VA_BITS|PGTABLE" $cfg || true
@@ -188,7 +189,7 @@ jobs:
           sed -i "s/^# CONFIG_FHANDLE is not set/CONFIG_FHANDLE=y/" $cfg
           sed -i "s/^# CONFIG_CHECKPOINT_RESTORE is not set/CONFIG_CHECKPOINT_RESTORE=y/" $cfg
           echo "=== VA_BITS after ==="; grep -nE "VA_BITS|FHANDLE|CHECKPOINT" $cfg || true
-          make -j$(nproc --all) LLVM=1 ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CC="ccache clang" RUSTC=../../prebuilts/rust/linux-x86/1.73.0b/bin/rustc PAHOLE=../../prebuilts/kernel-build-tools/linux-x86/bin/pahole LD=ld.lld HOSTLD=ld.lld O=out KCFLAGS+=-O2  gki_defconfig all
+          make -j$(nproc --all) LLVM=1 ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CC="ccache clang" RUSTC=../../prebuilts/rust/linux-x86/1.73.0b/bin/rustc PAHOLE=../../prebuilts/kernel-build-tools/linux-x86/bin/pahole LD=ld.lld HOSTLD=ld.lld O=out KCFLAGS+=-O2 -Wno-error=unused-function  gki_defconfig all
 
       - name: Verify VA48
         run: |
