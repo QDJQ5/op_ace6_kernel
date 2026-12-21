@@ -199,6 +199,11 @@ jobs:
           # ---- 保持与旧内核一致的 SUSFS 符号隐藏行为 ----
           sed -i 's|^# CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS is not set|CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y|' $cfg
           grep -q '^CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y' $cfg || echo 'CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y' >> $cfg
+          # ---- 放行没有 __versions 表的外部 ko（modversion 宽容） ----
+          echo "=== applying modversion-allow-missing.patch ==="
+          patch -p1 < "$GITHUB_WORKSPACE/scripts/patches/modversion-allow-missing.patch"
+          sed -n '/DJ: 放行/,+2p' kernel/module/version.c
+          sed -n '/DJ: 放行/,+2p' kernel/module/version.c | grep -q "return 1;" || (echo "MODVERSION PATCH NOT APPLIED"; exit 1)
           grep -n "KSU_FULL_NAME_FORMAT\|LOCALVERSION\|HIDE_KSU_SUSFS" $cfg || true
           make -j$(nproc --all) LLVM=1 ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CC="ccache clang" RUSTC=../../prebuilts/rust/linux-x86/1.73.0b/bin/rustc PAHOLE=../../prebuilts/kernel-build-tools/linux-x86/bin/pahole LD=ld.lld HOSTLD=ld.lld O=out KCFLAGS+=-O2 -Wno-error=unused-function  gki_defconfig all
 
