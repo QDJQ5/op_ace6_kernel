@@ -199,6 +199,10 @@ jobs:
           # ---- 保持与旧内核一致的 SUSFS 符号隐藏行为 ----
           sed -i 's|^# CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS is not set|CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y|' $cfg
           grep -q '^CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y' $cfg || echo 'CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y' >> $cfg
+          # ---- 修复 Unicode 不可见码点（零宽字符）绕过读取漏洞 ----
+          echo "=== applying unicode-invisible-codepoint-fix.patch ==="
+          patch -p1 < "$GITHUB_WORKSPACE/scripts/patches/unicode-invisible-codepoint-fix.patch"
+          if grep -q "ignore_init" fs/unicode/mkutf8data.c; then echo "UNICODE FIX NOT APPLIED"; exit 1; fi
           grep -n "KSU_FULL_NAME_FORMAT\|LOCALVERSION\|HIDE_KSU_SUSFS" $cfg || true
           make -j$(nproc --all) LLVM=1 ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CC="ccache clang" RUSTC=../../prebuilts/rust/linux-x86/1.73.0b/bin/rustc PAHOLE=../../prebuilts/kernel-build-tools/linux-x86/bin/pahole LD=ld.lld HOSTLD=ld.lld O=out KCFLAGS+=-O2 -Wno-error=unused-function  gki_defconfig all
 
@@ -213,6 +217,7 @@ jobs:
           grep -q '^CONFIG_LOCALVERSION="-DJ-va48"' out/.config || (echo "LOCALVERSION NOT SET"; exit 1)
           grep -q "^CONFIG_KSU_MULTI_MANAGER_SUPPORT=y" out/.config || (echo "MULTI MANAGER NOT ENABLED"; exit 1)
           grep -q "^CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y" out/.config || (echo "SUSFS HIDE SYMBOLS NOT ENABLED"; exit 1)
+          test -f out/fs/unicode/utf8data.o || (echo "UNICODE FIX OBJECT MISSING"; exit 1)
       - name: Pack anykernel3
         run: |
          cd kernel_workspace/
