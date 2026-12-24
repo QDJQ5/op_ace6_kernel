@@ -179,23 +179,22 @@ jobs:
           export PATH="/usr/lib/ccache:$PATH"
           sudo apt install libelf-dev ccache
           cd kernel_workspace/kernel_platform/common
-          echo "=== applying va48-6.6.patch ==="
-          patch -p1 < "$GITHUB_WORKSPACE/scripts/patches/va48-6.6.patch"
-          # ---- VA48: 48-bit user address space (EAC needs 0x700100000000) ----
+          # ---- VA39: 39-bit user address space (DroidDeck EAC/FEX tested layout) ----
           cfg=arch/arm64/configs/gki_defconfig
           echo "=== VA_BITS before ==="; grep -nE "VA_BITS|PGTABLE" $cfg || true
-          sed -i "s/^CONFIG_ARM64_VA_BITS_39=y/CONFIG_ARM64_VA_BITS_48=y/" $cfg
-          grep -q "^CONFIG_ARM64_VA_BITS_48=y" $cfg || echo "CONFIG_ARM64_VA_BITS_48=y" >> $cfg
+          sed -i "/^CONFIG_ARM64_VA_BITS_48=y/d" $cfg
+          sed -i "s/^# CONFIG_ARM64_VA_BITS_39 is not set/CONFIG_ARM64_VA_BITS_39=y/" $cfg
+          grep -q "^CONFIG_ARM64_VA_BITS_39=y" $cfg || echo "CONFIG_ARM64_VA_BITS_39=y" >> $cfg
           sed -i "s/^# CONFIG_FHANDLE is not set/CONFIG_FHANDLE=y/" $cfg
           grep -q "^CONFIG_FHANDLE=y" $cfg || echo "CONFIG_FHANDLE=y" >> $cfg
           sed -i "s/^# CONFIG_CHECKPOINT_RESTORE is not set/CONFIG_CHECKPOINT_RESTORE=y/" $cfg
           grep -q "^CONFIG_CHECKPOINT_RESTORE=y" $cfg || echo "CONFIG_CHECKPOINT_RESTORE=y" >> $cfg
           echo "=== VA_BITS after ==="; grep -nE "VA_BITS|FHANDLE|CHECKPOINT" $cfg || true
-          # ---- 自定义内核身份：DJ-va48（KSU 全名 + uname -r） ----
-          sed -i 's|^CONFIG_KSU_FULL_NAME_FORMAT=.*|CONFIG_KSU_FULL_NAME_FORMAT="%TAG_NAME%-%COMMIT_SHA%@%REPO_NAME%-DJ-va48"|' $cfg
-          grep -q '^CONFIG_KSU_FULL_NAME_FORMAT=' $cfg || echo 'CONFIG_KSU_FULL_NAME_FORMAT="%TAG_NAME%-%COMMIT_SHA%@%REPO_NAME%-DJ-va48"' >> $cfg
-          sed -i 's|^CONFIG_LOCALVERSION=.*|CONFIG_LOCALVERSION="-DJ-va48"|' $cfg
-          grep -q '^CONFIG_LOCALVERSION=' $cfg || echo 'CONFIG_LOCALVERSION="-DJ-va48"' >> $cfg
+          # ---- 自定义内核身份：DJ-va39（KSU 全名 + uname -r） ----
+          sed -i 's|^CONFIG_KSU_FULL_NAME_FORMAT=.*|CONFIG_KSU_FULL_NAME_FORMAT="%TAG_NAME%-%COMMIT_SHA%@%REPO_NAME%-DJ-va39"|' $cfg
+          grep -q '^CONFIG_KSU_FULL_NAME_FORMAT=' $cfg || echo 'CONFIG_KSU_FULL_NAME_FORMAT="%TAG_NAME%-%COMMIT_SHA%@%REPO_NAME%-DJ-va39"' >> $cfg
+          sed -i 's|^CONFIG_LOCALVERSION=.*|CONFIG_LOCALVERSION="-DJ-va39"|' $cfg
+          grep -q '^CONFIG_LOCALVERSION=' $cfg || echo 'CONFIG_LOCALVERSION="-DJ-va39"' >> $cfg
           # ---- 保持与旧内核一致的 SUSFS 符号隐藏行为 ----
           sed -i 's|^# CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS is not set|CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y|' $cfg
           grep -q '^CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y' $cfg || echo 'CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y' >> $cfg
@@ -206,15 +205,16 @@ jobs:
           grep -n "KSU_FULL_NAME_FORMAT\|LOCALVERSION\|HIDE_KSU_SUSFS" $cfg || true
           make -j$(nproc --all) LLVM=1 ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CC="ccache clang" RUSTC=../../prebuilts/rust/linux-x86/1.73.0b/bin/rustc PAHOLE=../../prebuilts/kernel-build-tools/linux-x86/bin/pahole LD=ld.lld HOSTLD=ld.lld O=out KCFLAGS+=-O2 -Wno-error=unused-function  gki_defconfig all
 
-      - name: Verify VA48
+      - name: Verify VA39
         run: |
           cd kernel_workspace/kernel_platform/common
           echo "=== final config ==="
           grep -E "^CONFIG_ARM64_VA_BITS|^CONFIG_PGTABLE_LEVELS|^CONFIG_FHANDLE|^CONFIG_CHECKPOINT" out/.config || true
-          grep -q "^CONFIG_ARM64_VA_BITS=48" out/.config || (echo "VA48 NOT APPLIED"; exit 1)
+          grep -q "^CONFIG_ARM64_VA_BITS=39" out/.config || (echo "VA39 NOT APPLIED"; exit 1)
+          grep -q "^CONFIG_PGTABLE_LEVELS=3" out/.config || (echo "PGTABLE LEVELS NOT 3"; exit 1)
           grep -E "^CONFIG_KSU_FULL_NAME_FORMAT|^CONFIG_LOCALVERSION|^CONFIG_KSU_MULTI_MANAGER_SUPPORT|^CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS" out/.config || true
-          grep -q '^CONFIG_KSU_FULL_NAME_FORMAT=.*DJ-va48' out/.config || (echo "KSU FULL NAME NOT SET"; exit 1)
-          grep -q '^CONFIG_LOCALVERSION="-DJ-va48"' out/.config || (echo "LOCALVERSION NOT SET"; exit 1)
+          grep -q '^CONFIG_KSU_FULL_NAME_FORMAT=.*DJ-va39' out/.config || (echo "KSU FULL NAME NOT SET"; exit 1)
+          grep -q '^CONFIG_LOCALVERSION="-DJ-va39"' out/.config || (echo "LOCALVERSION NOT SET"; exit 1)
           grep -q "^CONFIG_KSU_MULTI_MANAGER_SUPPORT=y" out/.config || (echo "MULTI MANAGER NOT ENABLED"; exit 1)
           grep -q "^CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y" out/.config || (echo "SUSFS HIDE SYMBOLS NOT ENABLED"; exit 1)
           test -f out/fs/unicode/utf8data.o || (echo "UNICODE FIX OBJECT MISSING"; exit 1)
@@ -225,7 +225,7 @@ jobs:
          rm -rf Anykernel3/.git
          cp kernel_platform/common/out/arch/arm64/boot/Image ./Anykernel3/Image
          cd Anykernel3
-         sed -i 's|^kernel.string=.*|kernel.string=DJ-va48 kernel|' anykernel.sh
+         sed -i 's|^kernel.string=.*|kernel.string=DJ-va39 kernel|' anykernel.sh
          zip -q -r "../AnyKernel3_Op_ACE6.zip" ./*
 
       - name: Upload
